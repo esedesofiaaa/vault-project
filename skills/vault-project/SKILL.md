@@ -1,339 +1,141 @@
 ---
 name: vault-project
 description: >
-  Creates and manages an interconnected markdown note system (AI Vault Protocol)
-  for project management and long-term memory. Use it when the user wants to
-  initialize a new vault, create a project with linked notes (Landing, Brief, Map,
-  State, Decisions, References, Changelog), or update an existing project.
-  Trigger with: "create a vault", "new project in the vault", "update project state",
-  "/vault-project".
+  Creates and manages an interconnected markdown note system (AI Vault Protocol 1.2)
+  for project management and long-term memory of AI agents, backed by Python tools:
+  context pack + SessionStart hook, one-command handoff, Radar, link network, linter.
+  Use it when the user wants to initialize a vault, register or create a project
+  (Landing, Brief, Map, State, Decisions, References, Changelog), close a session with
+  a handoff, update a project note, or migrate a 1.1 vault.
+  Trigger with: "create a vault", "new project in the vault", "handoff", "update project state",
+  "migrate the vault", "/vault-project".
 tools: Read, Write, Edit, Glob, Bash
 user-invocable: true
 ---
 
-# vault-project — AI Vault Protocol Manager
+# vault-project — AI Vault Protocol 1.2
 
-Creates and manages an interconnected markdown note system for project management and long-term memory of AI agents.
+Markdown notes as long-term memory for AI agents, kept consistent by scripts instead of hand edits.
+
+- Vault: `$OBSIDIAN_VAULT`, or `~/Documents/Vault` if unset.
+- Tools: `~/.claude/tools/vault/` (copied from this plugin's `tools/` folder by `tools/install.sh`).
+- Layout:
+  - `Proyectos/{Name}.md` — Landing (`root:` = absolute path of the code repo or working folder)
+  - `Proyectos/{Name}/Brief.md · Map.md · State.md · Decisions.md · References.md · Changelog.md`
+  - `00 - Home/Radar.md`, `00 - Home/Projects Index.md`, `Recursos/Playbooks/`, `Recursos/Tecnologías/`, `_Templates/`
+- `Changelog.md` plays the role of the `Log.md` of the original playbook: each handoff appends the session under `[Unreleased] › Sesiones`, and a pre-1.2 Session Status is rotated there.
+- The whole vault is one Git repository (local snapshots, no automatic push).
 
 ---
 
+## Phase 0 — Preflight (always)
+
+1. Resolve the vault: `echo "${OBSIDIAN_VAULT:-$HOME/Documents/Vault}"`.
+2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.0`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
+3. If the vault still has the 1.1 layout (`Proyectos/X/X.md` or `X Brief.md` files), offer Phase 2F (migration) before anything else.
+
 ## Phase 1 — Detect intent
 
-Read the user's arguments and classify the action:
-
-| Argument / detected intent | Action |
-|----------------------------|--------|
-| `init`, "initialize vault", "create vault" | → Phase 2A |
-| `new`, "new project", "create project" | → Phase 2B |
-| `update`, "update state", "update project" | → Phase 2C |
-| No clear arguments | Ask the user which of the 3 actions they want and wait for response |
+| Argument / intent | Action |
+|---|---|
+| `init`, "initialize vault" | → 2A |
+| `new`, "new project", "register project" | → 2B |
+| `handoff`, "close the session", "document what we did" | → 2C |
+| `update`, "update the Brief/Map/…" | → 2D |
+| `pack`, "load the project context" | → 2E |
+| `migrate`, "migrate the vault" | → 2F |
+| `radar`, `lint`, "check the vault" | → 2G |
+| unclear | ask which action and wait |
 
 ---
 
 ## Phase 2A — Initialize vault (`init`)
 
-1. Ask for the vault path. Default: `~/Documents/Vault`. If the user does not specify another, use the default.
-2. Expand `~` to the absolute home path using `echo $HOME`.
-3. Create the structure with Bash:
+1. Ask for the vault path (default `~/Documents/Vault`). If it is not the default, tell the user to export `OBSIDIAN_VAULT` in the environment that launches Claude Code (or `env` in `~/.claude/settings.json`).
+2. Create the structure and scaffolding (folders, indexes, `_Templates/`, `START HERE - AI.md`, `.gitignore`):
    ```bash
    mkdir -p "{vault}/Proyectos"
+   python3 ~/.claude/tools/vault/migrate_v12.py --vault "{vault}" --apply
+   git -C "{vault}" init && git -C "{vault}" add -A && git -C "{vault}" commit -m "Vault: inicio"
    ```
-4. Create `{vault}/START HERE - AI.md` with Write using this exact template:
-
-```markdown
----
-type: meta
-updated: {today}
----
-
-# START HERE - AI
-
-## Goal
-Use this vault as shared long-term memory for AI agents with minimum token cost.
-
-## First Step
-Read this note before exploring or writing anything else in the vault.
-
-## Project Entry Order
-For project work, read in this order:
-1. Project landing note in `Proyectos/`
-2. `Brief`
-3. `Map`
-4. `State`
-5. Only then inspect code, docs, or repo paths referenced there
-
-## Project Files
-Each project folder contains these 7 notes:
-1. `{Name}.md` — Landing
-2. `{Name} Brief.md`
-3. `{Name} Map.md`
-4. `{Name} State.md`
-5. `{Name} Decisions.md`
-6. `{Name} References.md`
-7. `{Name} Changelog.md`
-
-## Rules
-- Write short, explicit notes.
-- Prefer updating existing notes over creating near-duplicates.
-- Keep frontmatter stable across note types.
-- Put current state near the top.
-- Store decisions and next actions explicitly.
-- Link only notes that materially help retrieval.
-- Do not use daily notes as canonical project state.
-
-## Standard Shapes
-
-### Project Landing
-Frontmatter: `type`, `status`, `area`, `updated`, `root`, `kind`, `remote`, `priority`
-Body: Entry · Quick Facts · Related
-
-### Project Brief
-Body: Objective · Scope · Current State · Next Actions
-
-### Project Map
-Body: Important Paths · Ignore By Default · Notes
-
-### Project State
-Body: Session Status · Open Work · Handoff
-
-### Project Decisions
-Only durable, still-relevant choices.
-
-### Project References
-Remotes, docs, and related notes only.
-
-### Project Changelog
-Chronological history by sprint or version. Format based on [keepachangelog.com](https://keepachangelog.com/en/1.1.0/)
-Body: [Unreleased] · [{Sprint/version} — date] with subsections Added, Changed, Fixed, Decided.
-
-## Token Discipline
-- Avoid long narrative dumps.
-- Summaries should be shorter than source material.
-- One note should answer one retrieval question.
-- Move stale detail to references or archive notes.
-```
-
-5. Show the user the created structure and confirm success.
-
----
+3. Offer the SessionStart hook if `~/.claude/settings.json` does not have it (show the JSON, add it only after a yes):
+   ```json
+   {"matcher": "startup|clear", "hooks": [{"type": "command",
+     "command": "python3 \"$HOME/.claude/tools/vault/session_start.py\"", "timeout": 10}]}
+   ```
 
 ## Phase 2B — New project (`new`)
 
-1. Ask the user (if not provided as args):
-   - **Project name** (will be the folder name and prefix for all files)
-   - **Area** (e.g. "development", "research", "design")
-   - **Priority** (high / medium / low)
-   - **Vault path** (default: `~/Documents/Vault`)
-   - **Kind** (e.g. "software", "research", "design", "ops") — optional, default: "software"
-   - **Remote** (repo URL or other remote) — optional, default: ""
-
-2. Expand `~` with `echo $HOME` and build the base path: `{vault}/Proyectos/{Name}/`
-
-3. Create the folder:
+1. Ask (if not given): **name**, **root** (absolute path of the repo or working folder; may be empty for research without a folder), **objective**, **scope**, **area**, **kind** (`software`, `research`, …), **priority**, **remote**, **stack** (space-separated, no slashes).
+2. Show the user what will be created (dry run) and wait for approval:
    ```bash
    mkdir -p "{vault}/Proyectos/{Name}"
+   python3 ~/.claude/tools/vault/handoff.py "{Name}" --dry-run --root "{root}" \
+     --objective "…" --scope "…" --area "…" --kind "…" --priority "…" --remote "…" --stack "…" \
+     --focus "Arranque del proyecto" --status "Proyecto registrado en el vault" \
+     --open-work "- [ ] Definir el siguiente entregable" --handoff "Continuar por el entregable pendiente"
    ```
+3. After a yes, run the same command without `--dry-run`. It creates the Landing and the 6 notes from the templates, records `source_commit` and regenerates Radar and links. Then ask separately whether to commit the vault (the script prints the command).
+4. Show the created files and `python3 ~/.claude/tools/vault/pack.py "{Name}"`.
 
-4. Create the 7 project files. Use today's date in `YYYY-MM-DD` format.
+## Phase 2C — Handoff (`handoff`)
 
-### File 1: `{Name}.md` (Landing)
+Session close. **Propose it proactively** when a relevant block of work ends (not after every small task). **Never write without the user's explicit approval, and never commit without a second, separate approval.**
 
-```markdown
----
-type: project
-status: active
-area: {area}
-updated: {date}
-root: Proyectos/{Name}/
-kind: {kind}
-remote: "{remote}"
-priority: {priority}
----
+1. Gather from the session: focus, status, blocker, verification (`verified_passing` only if actually verified), the **full** list of current pending items, the handoff note, durable decisions with their why (and `tech`), structural paths, references, scope changes, Changelog items (Added / Changed / Fixed), and a reusable playbook if a reusable problem was solved.
+2. Run the dry run:
+   ```bash
+   python3 ~/.claude/tools/vault/handoff.py "{Name}" --dry-run \
+     --focus "…" --status "…" --blocker "none" --verified not_verified \
+     --open-work "- [ ] …\n- [ ] …" --handoff "…" \
+     [--decision "…" --decision-why "…" --decision-tech "a b"] [--path "ruta : descripción"] \
+     [--reference "…"] [--scope "…"] [--added "…"] [--changed "…"] [--fixed "…"] \
+     [--playbook-title "…" --playbook-tech "a b" --playbook-symptom "…" --playbook-cause "…" --playbook-fix "…"]
+   ```
+3. Show the user, note by note, exactly what will be added or replaced (State sections, Changelog lines, Decisions, Map, References, new playbook; and, the first time on a 1.1 State, the old Session Status being rotated to the Changelog). Ask for approval.
+4. Only after a clear yes, run the same command without `--dry-run` and report the written notes.
+5. Ask separately whether to commit the vault; only after a yes run the command the script printed (`git -C "{vault}" add -A && git -C "{vault}" commit -m "handoff({Name}): …"`). Never push.
 
-# {Name}
+## Phase 2D — Update one note (`update`)
 
-## Entry
-[[{Name} Brief]] · [[{Name} Map]] · [[{Name} State]] · [[{Name} Changelog]]
+For a one-off change outside a session close (e.g. rewrite the Scope):
+1. Ask project, note (Brief / Map / State / Decisions / References / Changelog) and the new content.
+2. Show the change and wait for approval. Edit only that section (`## Heading` up to the next `##`) and set `updated:` to today. Never edit inside `<!-- red:inicio … red:fin -->` blocks or `00 - Home/Radar.md`.
+3. Prefer `handoff.py` flags when one exists (`--scope`, `--objective`, `--path`, `--reference`, `--decision`).
+4. Then run `python3 ~/.claude/tools/vault/red.py --quiet && python3 ~/.claude/tools/vault/radar.py --quiet` and ask separately before committing in the vault (`git -C "{vault}" add -A && git -C "{vault}" commit -m "…"`).
 
-## Quick Facts
-- **Area:** {area}
-- **Priority:** {priority}
-- **Kind:** {kind}
-- **Started:** {date}
-- **Remote:** {remote}
+## Phase 2E — Context pack (`pack`)
 
-## Related
-- [[START HERE - AI]]
-- [[{Name} Decisions]]
-- [[{Name} References]]
-- [[{Name} Changelog]]
+```bash
+python3 ~/.claude/tools/vault/pack.py "{Name}" [--full]
+python3 ~/.claude/tools/vault/pack.py --from-cwd "$PWD"
 ```
+- `SYNCED`: the last handoff documented the repo's HEAD.
+- `DESYNCED`: review `git log <source_commit>..HEAD` in the repo before editing code.
+- `UNKNOWN`: no root, no Git repo or no `source_commit` yet.
 
-### File 2: `{Name} Brief.md`
+## Phase 2F — Migrate a 1.1 vault (`migrate`)
 
-```markdown
----
-type: brief
-project: {Name}
-updated: {date}
----
+1. Preview: `python3 ~/.claude/tools/vault/migrate_v12.py --vault "{vault}"`. It lists renames (`X/X.md` → `X.md`, `X/X Brief.md` → `X/Brief.md`…), wikilink rewrites (`[[X Brief]]` → `[[X/Brief]]`), proposed `root:` values and the approximate `source_commit`.
+2. Show the preview; fix roots with `--root "X=/path"` (or `--root "X="` for none). Ask for approval.
+3. With Obsidian closed and the vault committed in Git: run with `--apply`, then `red.py`, `radar.py`, `lint.py --quiet`, and commit.
+4. Warn about files outside the vault that reference the old note names (`CLAUDE.md`, `AGENTS.md`, `.harness-mine/vault_ref.md` in project repos).
 
-# {Name} Brief
+## Phase 2G — Radar and lint
 
-← [[{Name}]]
-
-## Objective
-_What is the goal of this project?_
-
-## Scope
-_What is included and excluded from this project?_
-
-## Current State
-_Current state as of {date}._
-
-## Next Actions
-- [ ] 
+```bash
+python3 ~/.claude/tools/vault/radar.py          # 00 - Home/Radar.md
+python3 ~/.claude/tools/vault/red.py            # generated link blocks, technology notes, indexes
+python3 ~/.claude/tools/vault/lint.py --quiet   # diagnostics; --fix-roots proposes roots
 ```
-
-### File 3: `{Name} Map.md`
-
-```markdown
----
-type: map
-project: {Name}
-updated: {date}
----
-
-# {Name} Map
-
-← [[{Name}]]
-
-## Important Paths
-_Key paths in the project (code, docs, assets)._
-
-## Ignore By Default
-_Folders or files to skip when exploring._
-
-## Notes
-_Observations about the structure._
-```
-
-### File 4: `{Name} State.md`
-
-```markdown
----
-type: state
-project: {Name}
-updated: {date}
----
-
-# {Name} State
-
-← [[{Name}]]
-
-## Session Status
-_Status at the end of the last working session._
-
-## Open Work
-_Open tasks and current blockers._
-
-## Handoff
-_What the next session or agent needs to know to continue._
-```
-
-### File 5: `{Name} Decisions.md`
-
-```markdown
----
-type: decisions
-project: {Name}
-updated: {date}
----
-
-# {Name} Decisions
-
-← [[{Name}]]
-
-_Record only durable, still-relevant decisions here._
-_Suggested format: **Decision** — Reason._
-```
-
-### File 6: `{Name} References.md`
-
-```markdown
----
-type: references
-project: {Name}
-updated: {date}
----
-
-# {Name} References
-
-← [[{Name}]]
-
-## Remotes
-_Repository URLs, APIs, external services._
-
-## Docs
-_Relevant documentation (links or paths)._
-
-## Related Notes
-_Other vault notes that provide useful context._
-```
-
-### File 7: `{Name} Changelog.md`
-
-```markdown
----
-type: changelog
-project: {Name}
-updated: {date}
----
-
-# {Name} Changelog
-
-← [[{Name}]]
-
-> Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-
-## [Unreleased]
-_Changes in progress._
-
-## [Sprint 1] — {date}
-### Added
-### Changed
-### Fixed
-### Decided
-```
-
-> Subsections `Added`, `Changed`, `Fixed`, `Decided` are optional — include only the ones that apply per entry.
-
-5. After creating all files, show the user a list with the 7 created files and their paths.
-
----
-
-## Phase 2C — Update project (`update`)
-
-1. Ask the user:
-   - **Project name**
-   - **Vault path** (default: `~/Documents/Vault`)
-   - **Which file to update** (State / Brief / Decisions / Map / References / Changelog)
-   - **New content** for that section
-
-2. Locate the corresponding file with Read.
-
-3. Use Edit to replace **only the indicated section** (the block between the `## Section` heading and the next `##`). Do not rewrite the entire file.
-
-4. Update the `updated:` field in the frontmatter to today's date.
-
-5. Confirm the change to the user by showing the modified lines.
 
 ---
 
 ## General rules
 
-- Always use `[[WikiLinks]]` Obsidian-style for links between notes (no absolute paths, no standard markdown links).
-- The project name in wikilinks must match the file name exactly (case-sensitive).
-- If the vault does not exist when creating a new project, create it automatically before creating the project (run init implicitly).
-- If a file with the same name already exists, warn the user before overwriting.
-- Use today's date in `YYYY-MM-DD` format in all `updated` fields.
+- Use `[[WikiLinks]]`; inside a project, link with the folder: `[[{Name}/Brief]]`.
+- Decisions format: - `YYYY-MM-DD`: decision. **Por qué:** reason `tech: a, b`.
+- Never write credentials or secrets in the vault (`handoff.py` refuses them).
+- Never edit generated blocks or the Radar by hand.
+- Ask before overwriting an existing file and before any write to the vault.
+- Use today's date in `YYYY-MM-DD` format.

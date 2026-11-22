@@ -14,25 +14,20 @@ A skill that scaffolds and manages a structured Markdown note system designed as
 
 The core idea: instead of relying on conversation history, each project lives as a set of purpose-built notes that an agent can read in a defined order to reconstruct full context from scratch.
 
-**Three commands:**
+**Version 1.2 — scripts instead of hand edits.** The notes are kept consistent by dependency-free Python tools in `tools/` (installed to `~/.claude/tools/vault/` by `tools/install.sh`):
 
-- `init` — Creates the vault directory and a `START HERE - AI.md` file: a meta-note that tells any agent the reading order, writing rules, and the shape of every note type before it touches anything else.
+| Tool | What it does |
+|------|--------------|
+| `pack.py` + `session_start.py` | Context Pack (Brief, Map, State) with `SYNCED` / `DESYNCED` / `UNKNOWN` against the repo's commits; the SessionStart hook injects it when Claude opens inside a registered `root:` |
+| `handoff.py` | One-command session close: State, Changelog, Decisions, Map, References, playbooks, Radar and links. `--dry-run` shows every change for approval first; the vault commit is a separate approval (`--commit` only when already approved) |
+| `radar.py` | `00 - Home/Radar.md`: open work across projects, repos with undocumented commits, projects without a valid root |
+| `red.py` + `vault_tech.py` | Generated wikilink blocks (project ↔ notes ↔ playbooks ↔ technologies) and `Recursos/Tecnologías/` notes with decisions grouped by technology |
+| `lint.py` | Diagnostics: frontmatter, roots, missing notes, broken links, secrets |
+| `migrate_v12.py` | Migrates a 1.1 vault (`X/X Brief.md`) to the 1.2 layout (`X.md` + `X/Brief.md`) and rewrites wikilinks |
 
-- `new` — Scaffolds a full project with 7 pre-linked notes, each answering a single retrieval question:
+**Layout:** `Proyectos/{Name}.md` (landing, `root:` = absolute path of the repo) and `Proyectos/{Name}/` with `Brief`, `Map`, `State`, `Decisions`, `References` and `Changelog` (which plays the role of a session log).
 
-  | Note | Answers |
-  |------|---------|
-  | **Landing** | What is this project? Where do I start? |
-  | **Brief** | What are we building, what's in scope, what's next? |
-  | **Map** | Where are the important files? What should I ignore? |
-  | **State** | What's the current sprint status? What's blocked? What's the handoff? |
-  | **Decisions** | What durable architectural choices have been made and why? |
-  | **References** | What external links, repos, and docs are relevant? |
-  | **Changelog** | What changed each sprint? (Added / Changed / Fixed / Decided) |
-
-  All notes are pre-linked with Obsidian-style `[[WikiLinks]]` and include structured frontmatter for consistent filtering.
-
-- `update` — Edits a specific section of any note (State, Brief, Decisions, Map, References, or Changelog) without rewriting the file — and updates its `updated:` frontmatter field automatically.
+**Commands:** `init`, `new`, `handoff`, `update`, `pack`, `migrate`, `radar` / `lint`.
 
 ---
 
@@ -44,7 +39,9 @@ Invoke with:
 ```
 /vault-project init
 /vault-project new
+/vault-project handoff
 /vault-project update
+/vault-project migrate
 ```
 
 ---
@@ -56,6 +53,7 @@ claude-skills/
 └── vault-project/
     ├── .claude-plugin/
     │   └── plugin.json
+    ├── tools/            # Python scripts + templates/ + install.sh
     └── skills/
         └── vault-project/
             └── SKILL.md
@@ -69,7 +67,9 @@ claude-skills/
 |---------|------------|-------------------------------------------------|
 | 1.0.0   | 2026-04-22 | Initial release — vault-project skill           |
 | 1.1.0   | 2026-04-23 | Added Changelog note (7th file) to `new` phase  |
+| 1.1.1   | 2026-11-11 | `Proyectos/` folder; START HERE lists the 7 notes |
+| 1.2.0   | 2026-11-21 | Python tools (pack, hook, handoff, radar, red, lint, migrate); layout `X.md` + `X/Brief.md`; Git-backed vault |
 
 ---
 
-*Last updated: 2026-04-23*
+*Last updated: 2026-11-21*
