@@ -24,7 +24,7 @@ import re
 import subprocess
 import tempfile
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 
 DEFAULT_VAULT = os.environ.get("OBSIDIAN_VAULT") or os.path.expanduser("~/Documents/Vault")
 PROYECTOS = "Proyectos"
@@ -330,7 +330,7 @@ def root_ok(raw):
 
 
 def find_project_for_path(vault, path):
-    """Proyecto cuyo `root:` contiene `path` (el más específico)."""
+    """Proyecto cuyo `root:` o alguno de sus `repos:` contiene `path` (el más específico)."""
     try:
         target = os.path.realpath(path)
     except OSError:
@@ -338,11 +338,12 @@ def find_project_for_path(vault, path):
     best, best_len = None, -1
     for name in list_projects(vault):
         fm, _ = parse_frontmatter(read(landing_path(vault, name)) or "")
-        if not root_ok(fm.get("root")):
-            continue
-        root = os.path.realpath(expand_root(fm.get("root")))
-        if (target == root or target.startswith(root.rstrip(os.sep) + os.sep)) and len(root) > best_len:
-            best, best_len = name, len(root)
+        for repo in project_repos(fm):
+            if not os.path.isdir(repo["path"]):
+                continue
+            root = os.path.realpath(repo["path"])
+            if (target == root or target.startswith(root.rstrip(os.sep) + os.sep)) and len(root) > best_len:
+                best, best_len = name, len(root)
     return best
 
 
@@ -390,6 +391,77 @@ def sync_status(root_raw, source_commit):
     if n == 0:
         return "SYNCED", f"source_commit {sc} = HEAD", 0
     return "DESYNCED", (f"{n} commits posteriores" if n != 1 else "1 commit posterior") + f" a {sc} (HEAD {head})", n
+
+
+# ------------------------------------------------------- varios repos por proyecto
+#
+# Un proyecto tiene un repo principal (`root:` de la landing, marcador
+# `source_commit` en el State) y, opcionalmente, repos extra en `repos:` de la
+# landing (rutas absolutas o relativas al root). El marcador de cada repo extra
+# vive en `repo_commits:` del State como `nombre@hash`, donde nombre es el
+# nombre de la carpeta del repo.
+
+def _as_list(value):
+    if isinstance(value, list):
+        return [str(v).strip() for v in value if str(v).strip()]
+    if isinstance(value, str) and value.strip():
+        return [value.strip()]
+    return []
+
+
+def project_repos(fm):
+    """[{label, path, main}] del proyecto: el root y los repos extra de `repos:`."""
+    out = []
+    root = expand_root(fm.get("root"))
+    if root:
+        out.append({"label": "root", "path": root, "main": True})
+    for raw in _as_list(fm.get("repos")):
+        path = os.path.expanduser(raw)
+        if not os.path.isabs(path) and root:
+            path = os.path.join(root, path)
+        path = os.path.abspath(path)
+        out.append({"label": os.path.basename(path.rstrip(os.sep)), "path": path, "main": False})
+    return out
+
+
+def repo_markers(sfm):
+    """{label: hash} con los marcadores del State (root = source_commit)."""
+    marks = {}
+    sc = str(sfm.get("source_commit") or "").strip()
+    if sc:
+        marks["root"] = sc
+    for item in _as_list(sfm.get("repo_commits")):
+        label, _, sha = item.rpartition("@")
+        if label and sha:
+            marks[label.strip()] = sha.strip()
+    return marks
+
+
+def format_repo_markers(marks):
+    """Lista `nombre@hash` para `repo_commits:` (sin el root)."""
+    return [f"{k}@{v}" for k, v in marks.items() if k != "root" and v]
+
+
+def project_sync(fm, sfm):
+    """(estado global, [por repo]) con estado global DESYNCED > UNKNOWN > SYNCED.
+
+    Cada elemento por repo: {label, path, main, status, detail, pending, marker}.
+    """
+    marks = repo_markers(sfm)
+    rows = []
+    for repo in project_repos(fm):
+        marker = marks.get(repo["label"], "")
+        status, detail, pending = sync_status(repo["path"], marker)
+        if not repo["main"] and detail.startswith("State sin source_commit"):
+            detail = detail.replace("State sin source_commit", f"sin marcador {repo['label']}@… en repo_commits")
+        elif not repo["main"]:
+            detail = detail.replace("source_commit", "marcador")
+        rows.append(dict(repo, status=status, detail=detail, pending=pending, marker=marker))
+    if not rows:
+        return "UNKNOWN", rows
+    states = {r["status"] for r in rows}
+    overall = "DESYNCED" if "DESYNCED" in states else ("UNKNOWN" if "UNKNOWN" in states else "SYNCED")
+    return overall, rows
 
 
 def find_secrets(text):

@@ -7,7 +7,7 @@ agente se lo recuerde a la usuaria al empezar y le pregunte cómo abordarlo.
 Conviene activarlo también al retomar (resume) y tras compactar (compact).
 
 Lee el JSON del hook por stdin, toma `cwd`, busca el proyecto del vault cuyo
-`root:` contiene ese directorio e imprime su pack (stdout se añade al contexto
+`root:` (o alguno de sus `repos:`) contiene ese directorio e imprime su pack (stdout se añade al contexto
 de la sesión). Si no hay proyecto o algo falla, no imprime nada y sale con 0:
 un hook de arranque nunca debe bloquear la sesión.
 
@@ -41,9 +41,9 @@ def main():
         reminder = ""
         fm, _ = vault_schema.parse_frontmatter(vault_schema.read(vault_schema.landing_path(vault, name)) or "")
         sfm, _ = vault_schema.parse_frontmatter(vault_schema.read(vault_schema.note_path(vault, name, "State")) or "")
-        label, detail, _ = vault_schema.sync_status(fm.get("root"), sfm.get("source_commit"))
+        label, rows = vault_schema.project_sync(fm, sfm)
         if label == "DESYNCED":
-            reminder = pack.desync_reminder(name, detail) + "\n\n"
+            reminder = pack.desync_reminder(name, pack.sync_detail(rows)) + "\n\n"
         header = reminder + (f"[vault-project] Context Pack de «{name}» inyectado por SessionStart "
                   f"(vault: {vault}). Para el pack completo: "
                   f"python3 ~/.claude/tools/vault/pack.py \"{name}\" --full\n\n")

@@ -13,7 +13,7 @@ Use this vault as shared long-term memory for AI agents with minimum token cost.
 Read this note before exploring or writing anything else in the vault. If a Context Pack arrived via the SessionStart hook, start from it instead of opening notes one by one.
 
 ## Layout
-- `Proyectos/{Name}.md` — Landing (frontmatter `root:` = absolute path of the code repo)
+- `Proyectos/{Name}.md` — Landing (frontmatter `root:` = absolute path of the code repo; optional `repos:` = extra Git repos, each tracked with its own marker in State `repo_commits:`)
 - `Proyectos/{Name}/` — the 6 canonical notes: `Brief`, `Map`, `State`, `Decisions`, `References`, `Changelog`
 - `00 - Home/Radar.md` — open work across all projects (generated, do not edit)
 - `00 - Home/Projects Index.md` — all projects by area (generated block)

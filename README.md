@@ -68,6 +68,7 @@ claude-skills/
 | 1.0.0   | 2026-04-22 | Initial release — vault-project skill           |
 | 1.1.0   | 2026-04-23 | Added Changelog note (7th file) to `new` phase  |
 | 1.1.1   | 2026-11-11 | `Proyectos/` folder; START HERE lists the 7 notes |
+| 1.2.2   | 2026-11-22 | Varios repos por proyecto: `repos:` en la landing y `repo_commits:` en el State; pack, hook, handoff (`--repo`), Radar y linter los vigilan. Radar omite proyectos culminados en "Sin documentar" |
 | 1.2.1   | 2026-11-22 | Handoff no commitea (commit aprobado aparte, `--commit`); recordatorio de DESYNCED con lista de commits al abrir/retomar chat; hook también en `resume` y `compact` |
 | 1.2.0   | 2026-11-21 | Python tools (pack, hook, handoff, radar, red, lint, migrate); layout `X.md` + `X/Brief.md`; Git-backed vault |
 

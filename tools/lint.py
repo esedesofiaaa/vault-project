@@ -7,6 +7,7 @@ Por proyecto:
   E  `root:` con una ruta que no existe o no es absoluta
   W  proyecto de código (kind software/repo) sin root
   W  root sin repo Git, o State sin source_commit habiendo repo
+  E/W  repos extra (`repos:`): ruta inexistente, sin Git o sin marcador en repo_commits
   W  restos de la estructura anterior a 1.2 (Proyectos/X/X.md, "X Brief.md")
 En todo el vault:
   W  wikilinks rotos
@@ -98,7 +99,21 @@ def lint(vault, quiet=False):
                         vault_schema.read(vault_schema.note_path(vault, name, "State")) or "")
                     if not str(sfm.get("source_commit") or "").strip():
                         warns.append(f"{tag} State sin source_commit (se fija en el próximo handoff)")
-        elif vault_schema.is_repo_kind(fm.get("kind")) and not dormant:
+        if fm.get("repos") and not dormant:
+            sfm, _ = vault_schema.parse_frontmatter(
+                vault_schema.read(vault_schema.note_path(vault, name, "State")) or "")
+            marks = vault_schema.repo_markers(sfm)
+            for repo in vault_schema.project_repos(fm):
+                if repo["main"]:
+                    continue
+                if not os.path.isdir(repo["path"]):
+                    errors.append(f"{tag} repo extra no existe: {repo['path']}")
+                elif not vault_schema.is_git_repo(repo["path"]):
+                    warns.append(f"{tag} repo extra sin Git: {repo['path']}")
+                elif repo["label"] not in marks:
+                    warns.append(f"{tag} sin marcador {repo['label']}@… en repo_commits del State "
+                                 "(se fija en el próximo handoff)")
+        if not root.strip() and vault_schema.is_repo_kind(fm.get("kind")) and not dormant:
             warns.append(f"{tag} kind {fm.get('kind')} sin root: no recibe context pack automático")
         folder = os.path.join(vault, vault_schema.PROYECTOS, name)
         if os.path.exists(os.path.join(folder, f"{name}.md")):

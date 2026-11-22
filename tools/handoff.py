@@ -231,6 +231,13 @@ def plan(args, vault):
         updates["root"] = root
     if args.stack:
         updates["stack"] = vault_schema.tech_tags(args.stack)
+    if args.repo:
+        repos = vault_schema._as_list(fm.get("repos"))
+        for r in args.repo:
+            if r.strip() and r.strip() not in repos:
+                repos.append(r.strip())
+        updates["repos"] = repos
+        fm = dict(fm, repos=repos)
     put(landing, vault_schema.set_frontmatter(landing_text, updates))
 
     # State
@@ -260,6 +267,20 @@ def plan(args, vault):
     s_updates = {"updated": d}
     if head:
         s_updates["source_commit"] = head
+    marks = vault_schema.repo_markers(sfm)
+    extra_changed = False
+    for repo in vault_schema.project_repos(dict(fm, root=root)):
+        if repo["main"]:
+            continue
+        rhead = vault_schema.git_head(repo["path"]) if vault_schema.is_git_repo(repo["path"]) else ""
+        if not rhead:
+            warnings.append(f"el repo {repo['path']} no es un repo Git con commits: sin marcador")
+            continue
+        if marks.get(repo["label"]) != rhead:
+            marks[repo["label"]] = rhead
+            extra_changed = True
+    if extra_changed:
+        s_updates["repo_commits"] = vault_schema.format_repo_markers(marks)
     put(state_path, vault_schema.set_frontmatter(state, s_updates))
 
     # Brief
@@ -419,6 +440,8 @@ def main():
     p.add_argument("--quiet", action="store_true")
     g = p.add_argument_group("registro / Brief")
     g.add_argument("--root", help="Ruta absoluta del repo del proyecto")
+    g.add_argument("--repo", action="append",
+                   help="Repo extra del proyecto (absoluto o relativo al root); se añade a `repos:`")
     g.add_argument("--objective")
     g.add_argument("--scope")
     g.add_argument("--area")

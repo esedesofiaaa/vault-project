@@ -20,7 +20,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 - Vault: `$OBSIDIAN_VAULT`, or `~/Documents/Vault` if unset.
 - Tools: `~/.claude/tools/vault/` (copied from this plugin's `tools/` folder by `tools/install.sh`).
 - Layout:
-  - `Proyectos/{Name}.md` — Landing (`root:` = absolute path of the code repo or working folder)
+  - `Proyectos/{Name}.md` — Landing (`root:` = absolute path of the code repo or working folder; optional `repos:` = extra Git repos of the project, absolute or relative to `root`, e.g. a code repo nested inside a planning folder)
   - `Proyectos/{Name}/Brief.md · Map.md · State.md · Decisions.md · References.md · Changelog.md`
   - `00 - Home/Radar.md`, `00 - Home/Projects Index.md`, `Recursos/Playbooks/`, `Recursos/Tecnologías/`, `_Templates/`
 - `Changelog.md` plays the role of the `Log.md` of the original playbook: each handoff appends the session under `[Unreleased] › Sesiones`, and a pre-1.2 Session Status is rotated there.
@@ -31,7 +31,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 ## Phase 0 — Preflight (always)
 
 1. Resolve the vault: `echo "${OBSIDIAN_VAULT:-$HOME/Documents/Vault}"`.
-2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.1`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
+2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.2`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
 3. If the vault still has the 1.1 layout (`Proyectos/X/X.md` or `X Brief.md` files), offer Phase 2F (migration) before anything else.
 
 ## Phase 1 — Detect intent
@@ -113,6 +113,7 @@ python3 ~/.claude/tools/vault/pack.py --from-cwd "$PWD"
 - `SYNCED`: the last handoff documented the repo's HEAD.
 - `DESYNCED`: review `git log <source_commit>..HEAD` in the repo before editing code. The pack lists those commits; when the hook injects a DESYNCED pack, remind the user of the gap in your first reply and ask how they want to handle it (review + handoff dry-run, or later). Never resolve it on your own.
 - `UNKNOWN`: no root, no Git repo or no `source_commit` yet.
+- With `repos:`, every repo is compared with its own marker (`repo_commits: [name@hash]` in State, written by the handoff); one repo ahead is enough for `DESYNCED`. Add a repo with `handoff.py "{Name}" --repo <path> …`.
 
 ## Phase 2F — Migrate a 1.1 vault (`migrate`)
 

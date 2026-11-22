@@ -100,6 +100,17 @@ def git_delta(root, source_commit):
         return None
 
 
+def repo_deltas(fm, sfm):
+    """[(etiqueta, commits sin documentar, HEAD)] de cada repo del proyecto con desfase."""
+    out = []
+    marks = vault_schema.repo_markers(sfm)
+    for repo in vault_schema.project_repos(fm):
+        d = git_delta(repo["path"], marks.get(repo["label"]))
+        if d and d[0] > 0:
+            out.append((repo["label"], d[0], d[1]))
+    return out
+
+
 def collect(vault, today):
     """Lee landings y States. Devuelve una lista de dicts, uno por proyecto."""
     base = os.path.join(vault, PROYECTOS_DIR)
@@ -140,7 +151,7 @@ def collect(vault, today):
             "focus": status_field(session, "current_focus"),
             "blocker": status_field(session, "blocker"),
             "items": open_items(vault_schema.extract_section(sbody, "Open Work")),
-            "delta": git_delta(root, sfm.get("source_commit")),
+            "deltas": repo_deltas(fm, sfm),
         })
     return projects
 
@@ -184,14 +195,15 @@ def render(projects, today, days):
             out.append("- (sin trabajo abierto registrado)")
         out.append("")
 
-    undocumented = sorted((p for p in projects if p["delta"] and p["delta"][0] > 0),
-                          key=lambda p: -p["delta"][0])
+    undocumented = sorted((p for p in projects if p["deltas"] and not p["dormant"]),
+                          key=lambda p: -sum(d[1] for d in p["deltas"]))
     out += ["## Sin documentar", "",
             "> Repos con commits posteriores al último handoff. Revisarlos antes de tocar código.", ""]
     if undocumented:
         for p in undocumented:
-            n, head = p["delta"]
-            out.append(f"- [[{p['name']}]]: {n} commit{'s' if n != 1 else ''} hasta `{head}`")
+            for label, n, head in p["deltas"]:
+                where = "" if label == "root" else f" en `{label}`"
+                out.append(f"- [[{p['name']}]]: {n} commit{'s' if n != 1 else ''}{where} hasta `{head}`")
     else:
         out.append("(todo documentado)")
     out.append("")

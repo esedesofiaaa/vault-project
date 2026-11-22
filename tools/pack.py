@@ -11,6 +11,9 @@ Changelog), más el estado de sincronización entre el vault y el repo:
              revisarlos antes de editar código.
   UNKNOWN    sin root, sin repo Git o sin source_commit.
 
+Si la landing declara repos extra (`repos:`), cada uno se compara con su
+marcador en `repo_commits:` del State; basta uno adelantado para DESYNCED.
+
 También añade decisiones de OTROS proyectos sobre las mismas tecnologías
 (vault_tech) y playbooks que casan con el stack.
 
@@ -100,6 +103,18 @@ def desynced_commits(root, source_commit, limit=10):
     return lines
 
 
+def sync_detail(rows):
+    """Resumen en una línea del estado de los repos del proyecto."""
+    if not rows:
+        return "sin root"
+    if len(rows) == 1:
+        return rows[0]["detail"]
+    bad = [r for r in rows if r["status"] != "SYNCED"]
+    if not bad:
+        return f"los {len(rows)} repos al día"
+    return "; ".join(f"{r['label']}: {r['detail']}" for r in bad)
+
+
 def desync_reminder(name, detail):
     """Instrucción para el agente cuando el vault va detrás del repo."""
     return (f"⚠ ACCIÓN AL EMPEZAR: el vault de «{name}» está DESYNCED ({detail}). En tu primera respuesta, "
@@ -116,19 +131,21 @@ def build_pack(vault, name, full=False, note_limit=MAX_NOTE_CHARS, extras=True):
     fm, _ = vault_schema.parse_frontmatter(text)
     state_text = vault_schema.read(vault_schema.note_path(vault, name, "State")) or ""
     sfm, _ = vault_schema.parse_frontmatter(state_text)
-    label, detail, _ = vault_schema.sync_status(fm.get("root"), sfm.get("source_commit"))
+    label, rows = vault_schema.project_sync(fm, sfm)
 
     out = [f"# Context Pack — {name}", ""]
     out.append(f"- Landing: `{vault_schema.PROYECTOS}/{name}.md` · status: {fm.get('status') or '?'}"
                f" · kind: {fm.get('kind') or '?'}")
     out.append(f"- root: `{fm.get('root') or '(sin root)'}`")
-    out.append(f"- Sync: **{label}** — {detail}")
-    if label == "DESYNCED":
-        root = vault_schema.expand_root(fm.get("root"))
-        sc = sfm.get("source_commit")
-        out.append(f"  → Revisa `git -C \"{root}\" log --oneline {sc}..HEAD` antes de editar código.")
-        for line in desynced_commits(root, sc):
-            out.append(f"    - {line}")
+    out.append(f"- Sync: **{label}** — {sync_detail(rows)}")
+    if len(rows) > 1:
+        for r in rows:
+            out.append(f"  - {r['label']} (`{r['path']}`): {r['status']} — {r['detail']}")
+    for r in rows:
+        if r["status"] == "DESYNCED":
+            out.append(f"  → Revisa `git -C \"{r['path']}\" log --oneline {r['marker']}..HEAD` antes de editar código.")
+            for line in desynced_commits(r["path"], r["marker"]):
+                out.append(f"    - {line}")
     last = fm.get("last_session") or sfm.get("updated")
     if last:
         out.append(f"- Última sesión: {last}")
