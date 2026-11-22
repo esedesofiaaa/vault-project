@@ -31,7 +31,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 ## Phase 0 — Preflight (always)
 
 1. Resolve the vault: `echo "${OBSIDIAN_VAULT:-$HOME/Documents/Vault}"`.
-2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.0`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
+2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.1`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
 3. If the vault still has the 1.1 layout (`Proyectos/X/X.md` or `X Brief.md` files), offer Phase 2F (migration) before anything else.
 
 ## Phase 1 — Detect intent
@@ -60,7 +60,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
    ```
 3. Offer the SessionStart hook if `~/.claude/settings.json` does not have it (show the JSON, add it only after a yes):
    ```json
-   {"matcher": "startup|clear", "hooks": [{"type": "command",
+   {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command",
      "command": "python3 \"$HOME/.claude/tools/vault/session_start.py\"", "timeout": 10}]}
    ```
 
@@ -111,7 +111,7 @@ python3 ~/.claude/tools/vault/pack.py "{Name}" [--full]
 python3 ~/.claude/tools/vault/pack.py --from-cwd "$PWD"
 ```
 - `SYNCED`: the last handoff documented the repo's HEAD.
-- `DESYNCED`: review `git log <source_commit>..HEAD` in the repo before editing code.
+- `DESYNCED`: review `git log <source_commit>..HEAD` in the repo before editing code. The pack lists those commits; when the hook injects a DESYNCED pack, remind the user of the gap in your first reply and ask how they want to handle it (review + handoff dry-run, or later). Never resolve it on your own.
 - `UNKNOWN`: no root, no Git repo or no `source_commit` yet.
 
 ## Phase 2F — Migrate a 1.1 vault (`migrate`)

@@ -83,6 +83,31 @@ def suggest_playbooks(vault, corpus, limit=3):
     return [(rel, title) for _, _, rel, title in scored[:limit]]
 
 
+def desynced_commits(root, source_commit, limit=10):
+    """Líneas `hash fecha asunto` de los commits del repo posteriores a source_commit."""
+    r = vault_schema.git(root, "log", f"--max-count={limit}", "--format=%h %ad %s", "--date=short",
+                         f"{source_commit}..HEAD")
+    if not r or r.returncode != 0:
+        return []
+    lines = [x for x in r.stdout.splitlines() if x.strip()]
+    total = vault_schema.git(root, "rev-list", "--count", f"{source_commit}..HEAD")
+    try:
+        n = int(total.stdout.strip())
+    except (AttributeError, ValueError):
+        n = len(lines)
+    if n > len(lines):
+        lines.append(f"… y {n - len(lines)} más")
+    return lines
+
+
+def desync_reminder(name, detail):
+    """Instrucción para el agente cuando el vault va detrás del repo."""
+    return (f"⚠ ACCIÓN AL EMPEZAR: el vault de «{name}» está DESYNCED ({detail}). En tu primera respuesta, "
+            "antes de cualquier otra cosa, recuérdale a la usuaria este desfase con la lista de commits del "
+            "pack y pregúntale cómo quiere abordarlo (por ejemplo: revisar esos commits y preparar un handoff "
+            "con --dry-run, o dejarlo para más tarde). No lo resuelvas ni escribas en el vault por tu cuenta.")
+
+
 def build_pack(vault, name, full=False, note_limit=MAX_NOTE_CHARS, extras=True):
     landing = vault_schema.landing_path(vault, name)
     text = vault_schema.read(landing)
@@ -99,8 +124,11 @@ def build_pack(vault, name, full=False, note_limit=MAX_NOTE_CHARS, extras=True):
     out.append(f"- root: `{fm.get('root') or '(sin root)'}`")
     out.append(f"- Sync: **{label}** — {detail}")
     if label == "DESYNCED":
-        out.append(f"  → Revisa `git -C \"{vault_schema.expand_root(fm.get('root'))}\" log --oneline "
-                   f"{sfm.get('source_commit')}..HEAD` antes de editar código.")
+        root = vault_schema.expand_root(fm.get("root"))
+        sc = sfm.get("source_commit")
+        out.append(f"  → Revisa `git -C \"{root}\" log --oneline {sc}..HEAD` antes de editar código.")
+        for line in desynced_commits(root, sc):
+            out.append(f"    - {line}")
     last = fm.get("last_session") or sfm.get("updated")
     if last:
         out.append(f"- Última sesión: {last}")

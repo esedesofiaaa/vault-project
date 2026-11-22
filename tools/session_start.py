@@ -2,13 +2,17 @@
 """
 Hook SessionStart de Claude Code: inyecta el Context Pack del proyecto.
 
+Si el vault va detrás del repo (DESYNCED), antepone una instrucción para que el
+agente se lo recuerde a la usuaria al empezar y le pregunte cómo abordarlo.
+Conviene activarlo también al retomar (resume) y tras compactar (compact).
+
 Lee el JSON del hook por stdin, toma `cwd`, busca el proyecto del vault cuyo
 `root:` contiene ese directorio e imprime su pack (stdout se añade al contexto
 de la sesión). Si no hay proyecto o algo falla, no imprime nada y sale con 0:
 un hook de arranque nunca debe bloquear la sesión.
 
 Configuración en ~/.claude/settings.json:
-    "SessionStart": [{"matcher": "startup|clear", "hooks": [{"type": "command",
+    "SessionStart": [{"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command",
       "command": "python3 \"$HOME/.claude/tools/vault/session_start.py\"", "timeout": 10}]}]
 """
 
@@ -34,7 +38,13 @@ def main():
         if not name:
             return
         text = pack.build_pack(vault, name, full=False, note_limit=NOTE_LIMIT)
-        header = (f"[vault-project] Context Pack de «{name}» inyectado por SessionStart "
+        reminder = ""
+        fm, _ = vault_schema.parse_frontmatter(vault_schema.read(vault_schema.landing_path(vault, name)) or "")
+        sfm, _ = vault_schema.parse_frontmatter(vault_schema.read(vault_schema.note_path(vault, name, "State")) or "")
+        label, detail, _ = vault_schema.sync_status(fm.get("root"), sfm.get("source_commit"))
+        if label == "DESYNCED":
+            reminder = pack.desync_reminder(name, detail) + "\n\n"
+        header = reminder + (f"[vault-project] Context Pack de «{name}» inyectado por SessionStart "
                   f"(vault: {vault}). Para el pack completo: "
                   f"python3 ~/.claude/tools/vault/pack.py \"{name}\" --full\n\n")
         text = header + text
