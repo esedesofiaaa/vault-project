@@ -14,8 +14,9 @@ Changelog), más el estado de sincronización entre el vault y el repo:
 Si la landing declara repos extra (`repos:`), cada uno se compara con su
 marcador en `repo_commits:` del State; basta uno adelantado para DESYNCED.
 
-También añade decisiones de OTROS proyectos sobre las mismas tecnologías
-(vault_tech) y playbooks que casan con el stack.
+El cierre (handoff y playbooks) y los playbooks que casan con el stack van al
+principio, antes de las notas, para que el recorte del hook no los elimine. Al
+final añade decisiones de OTROS proyectos sobre las mismas tecnologías (vault_tech).
 
 Uso:
     python3 pack.py <proyecto> [--full] [--vault RUTA]
@@ -123,6 +124,19 @@ def desync_reminder(name, detail):
             "con --dry-run, o dejarlo para más tarde). No lo resuelvas ni escribas en el vault por tu cuenta.")
 
 
+def closing_rules(name):
+    """Reglas de cierre y de playbooks; van al inicio del pack."""
+    return ["## Reglas de la sesión", "",
+            "- Cierre: al terminar un bloque de trabajo relevante (no cada tarea), PROPÓN el handoff: "
+            f"`handoff.py \"{name}\" --dry-run …`, muestra a la usuaria qué se escribirá y "
+            "ejecútalo sin --dry-run solo tras su visto bueno. El commit del vault se pregunta aparte.",
+            f"- Error de entorno o herramienta: busca primero en `{vault_schema.PLAYBOOKS_DIR}/` del vault.",
+            "- Playbook: si resuelves un problema que costó varios intentos o tuvo una causa no evidente, "
+            "con solución comprobada y repetible en otro proyecto, PROPÓNLO en ese momento sin esperar a "
+            "que lo pidan (`--playbook-only` lo escribe solo a él). En todo handoff declara el resultado: "
+            "`--playbook-*` o `--no-playbook \"motivo\"`.", ""]
+
+
 def build_pack(vault, name, full=False, note_limit=MAX_NOTE_CHARS, extras=True):
     landing = vault_schema.landing_path(vault, name)
     text = vault_schema.read(landing)
@@ -150,6 +164,8 @@ def build_pack(vault, name, full=False, note_limit=MAX_NOTE_CHARS, extras=True):
     if last:
         out.append(f"- Última sesión: {last}")
     out.append("")
+    out += closing_rules(name)
+    top = len(out)        # aquí se insertan después los playbooks sugeridos
 
     notes = ["Brief", "Map", "State"] + (["Decisions", "References", "Changelog"] if full else [])
     corpus = []
@@ -166,27 +182,22 @@ def build_pack(vault, name, full=False, note_limit=MAX_NOTE_CHARS, extras=True):
 
     if extras:
         try:
-            import vault_tech
             stack = fm.get("stack")
             corpus_text = "\n".join(corpus) + "\n" + " ".join(vault_schema.tech_tags(stack))
+            playbooks = suggest_playbooks(vault, corpus_text)
+            if playbooks:
+                out[top:top] = (["## Playbooks sugeridos", ""]
+                                + [f"- `{rel}` — {title}" for rel, title in playbooks] + [""])
+            import vault_tech
             techs, decisions = vault_tech.cross_project_decisions(vault, name, corpus_text)
             if decisions:
                 out += ["## Decisiones de otros proyectos (misma tecnología)", ""]
                 for other, when, tag, summary in decisions:
                     out.append(f"- [{tag}] {other}{' · ' + when if when else ''}: {summary}")
                 out.append("")
-            playbooks = suggest_playbooks(vault, corpus_text)
-            if playbooks:
-                out += ["## Playbooks sugeridos", ""]
-                out += [f"- `{rel}` — {title}" for rel, title in playbooks]
-                out.append("")
         except Exception:  # los extras nunca deben romper el pack
             pass
 
-    out += ["---",
-            "Cierre: al terminar un bloque de trabajo relevante (no cada tarea), PROPÓN el handoff: "
-            f"`handoff.py \"{name}\" --dry-run …`, muestra a la usuaria qué se escribirá y "
-            "ejecútalo sin --dry-run solo tras su visto bueno. El commit del vault se pregunta aparte."]
     return "\n".join(out).rstrip() + "\n"
 
 

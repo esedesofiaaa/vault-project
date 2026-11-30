@@ -24,11 +24,16 @@ Read this note before exploring or writing anything else in the vault. If a Cont
 `Changelog` plays the role of the `Log` note of the original playbook: every handoff appends the session under `[Unreleased] › Sesiones`.
 
 ## Tools
-Installed in `~/.claude/tools/vault/` (source: skill `vault-project` 1.2.0, folder `tools/`).
+Installed in `~/.claude/tools/vault/` (source: skill `vault-project`, folder `tools/`).
 - `pack.py "<Name>" [--full]` / `pack.py --from-cwd "$PWD"` — Context Pack with SYNCED / DESYNCED / UNKNOWN.
 - `handoff.py "<Name>" --dry-run …` — session close (State, Changelog, Decisions, Map, References, playbook, Radar, links). Commits only with `--commit`.
 - `radar.py`, `red.py` — regenerate Radar and generated link blocks (handoff runs both).
 - `lint.py --quiet` — diagnostics; `lint.py --fix-roots` proposes `root:` values.
+
+## Playbooks
+- On an environment or tool error, search `Recursos/Playbooks/` first.
+- Propose a playbook as soon as you solve a problem that (1) took several attempts or had a non-obvious cause, (2) has a verified fix, and (3) can recur in another project. Do not wait to be asked. Write it only after approval: in the handoff (`--playbook-*`) or alone (`--playbook-only`, which leaves State and `source_commit` untouched).
+- Every handoff states the outcome: the proposed playbook or `--no-playbook "reason"`.
 
 ## Project Entry Order
 1. Context Pack (hook) or `pack.py "<Name>"`

@@ -31,7 +31,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 ## Phase 0 — Preflight (always)
 
 1. Resolve the vault: `echo "${OBSIDIAN_VAULT:-$HOME/Documents/Vault}"`.
-2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.2`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
+2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.3`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
 3. If the vault still has the 1.1 layout (`Proyectos/X/X.md` or `X Brief.md` files), offer Phase 2F (migration) before anything else.
 
 ## Phase 1 — Detect intent
@@ -45,6 +45,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 | `pack`, "load the project context" | → 2E |
 | `migrate`, "migrate the vault" | → 2F |
 | `radar`, `lint`, "check the vault" | → 2G |
+| "create a playbook", or a reusable problem was just solved | → 2H |
 | unclear | ask which action and wait |
 
 ---
@@ -82,7 +83,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 
 Session close. **Propose it proactively** when a relevant block of work ends (not after every small task). **Never write without the user's explicit approval, and never commit without a second, separate approval.**
 
-1. Gather from the session: focus, status, blocker, verification (`verified_passing` only if actually verified), the **full** list of current pending items, the handoff note, durable decisions with their why (and `tech`), structural paths, references, scope changes, Changelog items (Added / Changed / Fixed), and a reusable playbook if a reusable problem was solved.
+1. Gather from the session: focus, status, blocker, verification (`verified_passing` only if actually verified), the **full** list of current pending items, the handoff note, durable decisions with their why (and `tech`), structural paths, references, scope changes, Changelog items (Added / Changed / Fixed), and the playbook verdict (Phase 2H): either the playbook flags or `--no-playbook "reason"`. The dry run warns if neither is given; never leave it unevaluated.
 2. Run the dry run:
    ```bash
    python3 ~/.claude/tools/vault/handoff.py "{Name}" --dry-run \
@@ -90,9 +91,9 @@ Session close. **Propose it proactively** when a relevant block of work ends (no
      --open-work "- [ ] …\n- [ ] …" --handoff "…" \
      [--decision "…" --decision-why "…" --decision-tech "a b"] [--path "ruta : descripción"] \
      [--reference "…"] [--scope "…"] [--added "…"] [--changed "…"] [--fixed "…"] \
-     [--playbook-title "…" --playbook-tech "a b" --playbook-symptom "…" --playbook-cause "…" --playbook-fix "…"]
+     [--playbook-title "…" --playbook-tech "a b" --playbook-symptom "…" --playbook-cause "…" --playbook-fix "…" | --no-playbook "reason"]
    ```
-3. Show the user, note by note, exactly what will be added or replaced (State sections, Changelog lines, Decisions, Map, References, new playbook; and, the first time on a 1.1 State, the old Session Status being rotated to the Changelog). Ask for approval.
+3. Show the user, note by note, exactly what will be added or replaced (State sections, Changelog lines, Decisions, Map, References, new playbook or the reason there is none; and, the first time on a 1.1 State, the old Session Status being rotated to the Changelog). Ask for approval.
 4. Only after a clear yes, run the same command without `--dry-run` and report the written notes.
 5. Ask separately whether to commit the vault; only after a yes run the command the script printed (`git -C "{vault}" add -A && git -C "{vault}" commit -m "handoff({Name}): …"`). Never push.
 
@@ -129,6 +130,17 @@ python3 ~/.claude/tools/vault/radar.py          # 00 - Home/Radar.md
 python3 ~/.claude/tools/vault/red.py            # generated link blocks, technology notes, indexes
 python3 ~/.claude/tools/vault/lint.py --quiet   # diagnostics; --fix-roots proposes roots
 ```
+
+## Phase 2H — Playbooks
+
+- **Consult first**: on an environment or tool error, search `{vault}/Recursos/Playbooks/` before debugging from scratch.
+- **Propose without being asked**, as soon as you solve a problem that (1) took several attempts or had a non-obvious cause, (2) has a verified fix, and (3) can recur in another project. If an existing playbook covers it, propose updating that one instead of adding a near-duplicate.
+- **Outside a handoff** write it alone (State, Changelog and `source_commit` stay untouched). Dry run first, then approval, then the commit as a separate question:
+  ```bash
+  python3 ~/.claude/tools/vault/handoff.py "{Name}" --dry-run --playbook-only --playbook-title "…" \
+    --playbook-tech "a b" --playbook-symptom "…" --playbook-cause "…" --playbook-fix "…"
+  ```
+- **In a handoff** always state the verdict to the user: the proposed playbook, or none and why.
 
 ---
 

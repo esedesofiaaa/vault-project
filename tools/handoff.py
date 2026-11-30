@@ -11,6 +11,9 @@ Actualiza las notas canónicas del proyecto y deja todo consistente:
   · Decisions   cada --decision con su --decision-why, fechada y con `tech:`.
   · Brief/Map/References   --objective, --scope, --path, --reference.
   · Playbook    Recursos/Playbooks/<título>.md con síntoma, causa y solución.
+                Todo handoff declara el resultado: --playbook-* o --no-playbook
+                "motivo" (la vista previa avisa si falta). Con --playbook-only se
+                escribe solo el playbook, sin tocar State ni source_commit.
   · Landing     last_session, updated, root y stack.
 
 Después regenera vault-red y el Radar. No hace commit salvo con --commit: el
@@ -179,6 +182,70 @@ def safe_filename(title):
     return re.sub(r"\s+", " ", title)[:120]
 
 
+# ------------------------------------------------------------ playbook
+
+def playbook_change(args, vault):
+    """(ruta, texto) del playbook pedido por los argumentos."""
+    missing = [n for n in ("playbook_symptom", "playbook_cause", "playbook_fix") if not getattr(args, n)]
+    if missing:
+        raise SystemExit("Error: un playbook necesita --playbook-symptom, --playbook-cause y --playbook-fix.")
+    tags = vault_schema.tech_tags(args.playbook_tech or "")
+    if args.playbook_tech and "/" in args.playbook_tech:
+        raise SystemExit("Error: --playbook-tech va separado por espacios y sin barras.")
+    d = today()
+    fname = safe_filename(args.playbook_title)
+    path = os.path.join(vault, vault_schema.PLAYBOOKS_DIR, f"{fname}.md")
+    if os.path.exists(path):
+        path = os.path.join(vault, vault_schema.PLAYBOOKS_DIR, f"{fname} ({d}).md")
+    return path, render_template("Playbook", {
+        "title": args.playbook_title, "date": d, "tech": vault_schema.format_value(tags),
+        "project": args.project, "symptom": multiline(args.playbook_symptom),
+        "cause": multiline(args.playbook_cause), "fix": multiline(args.playbook_fix),
+    })
+
+
+def playbook_verdict(args, registering):
+    """Línea con el resultado de evaluar si la sesión merece un playbook."""
+    if args.playbook_title:
+        return f"Playbook propuesto: {args.playbook_title}"
+    if args.no_playbook:
+        return f"Sin playbook: {args.no_playbook}"
+    if registering:
+        return ""
+    return ("! PLAYBOOK SIN EVALUAR: ¿se resolvió algo que costó varios intentos o tuvo una causa no evidente, "
+            "con solución comprobada y repetible en otro proyecto? Repite la vista previa con --playbook-* "
+            "o con --no-playbook \"motivo\", y díselo a la usuaria.")
+
+
+def check_playbook_args(args):
+    if args.no_playbook is not None and not args.no_playbook.strip():
+        raise SystemExit("Error: --no-playbook necesita un motivo.")
+    if args.no_playbook and args.playbook_title:
+        raise SystemExit("Error: usa --playbook-* o --no-playbook, no ambos.")
+    details = [n for n in ("playbook_tech", "playbook_symptom", "playbook_cause", "playbook_fix") if getattr(args, n)]
+    if details and not args.playbook_title:
+        raise SystemExit("Error: falta --playbook-title.")
+    if args.playbook_only:
+        if not args.playbook_title:
+            raise SystemExit("Error: --playbook-only necesita --playbook-title.")
+        allowed = {"project", "vault", "dry_run", "commit", "no_commit", "quiet", "playbook_only", "playbook_title",
+                   "playbook_tech", "playbook_symptom", "playbook_cause", "playbook_fix"}
+        extra = [k for k, v in vars(args).items() if v and k not in allowed]
+        if extra:
+            raise SystemExit("Error: --playbook-only no admite otros datos del handoff ("
+                             + ", ".join("--" + k.replace("_", "-") for k in extra) + ").")
+
+
+def check_secrets(vault, changes, originals):
+    """Nunca secretos en el vault."""
+    for path, text in changes.items():
+        old = originals.get(path) or ""
+        new_hits = [h for h in vault_schema.find_secrets(text) if h not in vault_schema.find_secrets(old)]
+        if new_hits:
+            raise SystemExit(f"Error: posible secreto en {os.path.relpath(path, vault)} ({', '.join(new_hits)}). "
+                             "Quítalo del texto del handoff.")
+
+
 # ------------------------------------------------------------ plan de cambios
 
 def plan(args, vault):
@@ -200,6 +267,13 @@ def plan(args, vault):
         changes[path] = text
 
     landing = vault_schema.landing_path(vault, name)
+    if args.playbook_only:
+        if vault_schema.read(landing) is None:
+            raise SystemExit(f"Error: el proyecto «{name}» no existe.")
+        path, text = playbook_change(args, vault)
+        put(path, text)
+        check_secrets(vault, changes, originals)
+        return changes, originals, warnings, False
     folder = os.path.join(vault, vault_schema.PROYECTOS, name)
     landing_text = get(landing)
     registering = landing_text is None
@@ -364,29 +438,9 @@ def plan(args, vault):
 
     # Playbook
     if args.playbook_title:
-        missing = [n for n in ("playbook_symptom", "playbook_cause", "playbook_fix") if not getattr(args, n)]
-        if missing:
-            raise SystemExit("Error: un playbook necesita --playbook-symptom, --playbook-cause y --playbook-fix.")
-        tags = vault_schema.tech_tags(args.playbook_tech or "")
-        if args.playbook_tech and "/" in args.playbook_tech:
-            raise SystemExit("Error: --playbook-tech va separado por espacios y sin barras.")
-        fname = safe_filename(args.playbook_title)
-        ppath = os.path.join(vault, vault_schema.PLAYBOOKS_DIR, f"{fname}.md")
-        if os.path.exists(ppath):
-            ppath = os.path.join(vault, vault_schema.PLAYBOOKS_DIR, f"{fname} ({d}).md")
-        put(ppath, render_template("Playbook", {
-            "title": args.playbook_title, "date": d, "tech": vault_schema.format_value(tags),
-            "project": name, "symptom": multiline(args.playbook_symptom),
-            "cause": multiline(args.playbook_cause), "fix": multiline(args.playbook_fix),
-        }))
+        put(*playbook_change(args, vault))
 
-    # Nunca secretos en el vault.
-    for path, text in changes.items():
-        old = originals.get(path) or ""
-        new_hits = [h for h in vault_schema.find_secrets(text) if h not in vault_schema.find_secrets(old)]
-        if new_hits:
-            raise SystemExit(f"Error: posible secreto en {os.path.relpath(path, vault)} ({', '.join(new_hits)}). "
-                             "Quítalo del texto del handoff.")
+    check_secrets(vault, changes, originals)
     return changes, originals, warnings, registering
 
 
@@ -415,14 +469,14 @@ def run_tool(script, vault):
     return ""
 
 
-def commit(vault, name, status):
+def commit(vault, name, summary, label="handoff"):
     if not vault_schema.is_git_repo(vault):
         return "el vault no es un repo Git: no se guardó instantánea (git init en el vault)"
     vault_schema.git(vault, "add", "-A")
     diff = vault_schema.git(vault, "diff", "--cached", "--quiet")
     if diff and diff.returncode == 0:
         return "sin cambios que commitear"
-    msg = f"handoff({name}): {status or 'cierre de sesión'}"[:200]
+    msg = f"{label}({name}): {summary}"[:200]
     r = vault_schema.git(vault, "commit", "-q", "-m", msg, timeout=60)
     if not r or r.returncode != 0:
         return "commit fallido: " + ((r.stderr or r.stdout).strip() if r else "git no disponible")
@@ -471,7 +525,13 @@ def main():
     b.add_argument("--playbook-symptom")
     b.add_argument("--playbook-cause")
     b.add_argument("--playbook-fix")
+    b.add_argument("--no-playbook", metavar="MOTIVO", help="Declara que la sesión no merece playbook y por qué")
+    b.add_argument("--playbook-only", action="store_true",
+                   help="Escribe solo el playbook (no toca State, Changelog ni source_commit)")
     args = p.parse_args()
+    check_playbook_args(args)
+    label = "playbook" if args.playbook_only else "handoff"
+    summary = args.playbook_title if args.playbook_only else (args.status or "cierre de sesión")
 
     vault = os.path.abspath(os.path.expanduser(args.vault))
     if not os.path.isdir(os.path.join(vault, vault_schema.PROYECTOS)):
@@ -487,6 +547,9 @@ def main():
             for w in warnings:
                 print(f"! {w}")
             print(show_diff(vault, changes, originals))
+            verdict = playbook_verdict(args, registering)
+            if verdict:
+                print(verdict)
             print("Además se regenerarán los bloques de vault-red y 00 - Home/Radar.md"
                   + (", y se hará commit en el Git del vault" if args.commit
                      else ". No se hará commit (se pregunta aparte)") + ".")
@@ -497,9 +560,9 @@ def main():
                 vault_schema.atomic_write(path, text)
         problems = [x for x in (run_tool("red.py", vault), run_tool("radar.py", vault)) if x]
         if args.commit:
-            result = commit(vault, args.project, args.status)
+            result = commit(vault, args.project, summary, label)
         else:
-            msg = f"handoff({args.project}): {args.status or 'cierre de sesión'}"[:200].replace('"', "'")
+            msg = f"{label}({args.project}): {summary}"[:200].replace('"', "'")
             result = ("Sin commit. Para guardarlo, tras el visto bueno: "
                       f"git -C \"{vault}\" add -A && git -C \"{vault}\" commit -m \"{msg}\"")
         if not args.quiet:
@@ -509,6 +572,9 @@ def main():
                 print(f"  - {w}")
             for w in warnings + problems:
                 print(f"! {w}")
+            verdict = playbook_verdict(args, registering)
+            if verdict:
+                print(verdict)
             print(result)
     finally:
         fcntl.flock(lock, fcntl.LOCK_UN)
