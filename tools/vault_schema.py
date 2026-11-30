@@ -24,7 +24,7 @@ import re
 import subprocess
 import tempfile
 
-VERSION = "1.2.5"
+VERSION = "1.2.6"
 
 DEFAULT_VAULT = os.environ.get("OBSIDIAN_VAULT") or os.path.expanduser("~/Documents/Vault")
 PROYECTOS = "Proyectos"

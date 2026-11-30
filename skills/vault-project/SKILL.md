@@ -31,7 +31,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 ## Phase 0 — Preflight (always)
 
 1. Resolve the vault: `echo "${OBSIDIAN_VAULT:-$HOME/Documents/Vault}"`.
-2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.5`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
+2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.6`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
 3. If the vault still has the 1.1 layout (`Proyectos/X/X.md` or `X Brief.md` files), offer Phase 2F (migration) before anything else.
 
 ## Phase 1 — Detect intent
@@ -76,12 +76,12 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
      --focus "Arranque del proyecto" --status "Proyecto registrado en el vault" \
      --open-work "- [ ] Definir el siguiente entregable" --handoff "Continuar por el entregable pendiente"
    ```
-3. After a yes, run the same command without `--dry-run`. It creates the Landing and the 6 notes from the templates, records `source_commit` and regenerates Radar and links. Then ask separately whether to commit the vault (the script prints the command).
+3. After a yes, run the same command with `--approved CODE` (printed by the dry run) instead of `--dry-run`. It creates the Landing and the 6 notes from the templates, records `source_commit` and regenerates Radar and links. Then ask separately whether to commit the vault (the script prints the command).
 4. Show the created files and `python3 ~/.claude/tools/vault/pack.py "{Name}"`.
 
 ## Phase 2C — Handoff (`handoff`)
 
-Session close. **Propose it proactively** when a relevant block of work ends (not after every small task). **Never write without the user's explicit approval, and never commit without a second, separate approval.**
+Session close. **Propose it proactively** when a relevant block of work ends (not after every small task). **Never write without the user's explicit approval, and never commit without its own explicit yes.** Both may be asked in one message as long as the user can answer each one separately.
 
 1. Gather from the session: focus, status, blocker, verification (`verified_passing` only if actually verified), the **full** list of current pending items, the handoff note, durable decisions with their why (and `tech`), structural paths, references, scope changes, Changelog items (Added / Changed / Fixed), and the playbook verdict (Phase 2H): either the playbook flags or `--no-playbook "reason"`. The dry run warns if neither is given; never leave it unevaluated.
 2. Run the dry run:
@@ -94,8 +94,8 @@ Session close. **Propose it proactively** when a relevant block of work ends (no
      [--playbook-title "…" --playbook-tech "a b" --playbook-symptom "…" --playbook-cause "…" --playbook-fix "…" | --no-playbook "reason"]
    ```
 3. Show the user, note by note, exactly what will be added or replaced (State sections, Changelog lines, Decisions, Map, References, new playbook or the reason there is none; and, the first time on a 1.1 State, the old Session Status being rotated to the Changelog). Ask for approval.
-4. Only after a clear yes, run the same command without `--dry-run` and report the written notes.
-5. Ask separately whether to commit the vault; only after a yes run the command the script printed (`git -C "{vault}" add -A && git -C "{vault}" commit -m "handoff({Name}): …"`). Never push.
+4. Only after a clear yes, run the same command with `--approved CODE` (printed by the dry run) instead of `--dry-run` and report the written notes. What gets written must be what was approved: if anything changes after the approval (new pending items, results, manual edits to the project's notes, new repo commits), the tool refuses, prints only the difference and a new code. Show the user **only that difference**, ask again, and use the new code only after their yes; never reuse a code to push through content they have not seen. Make manual edits to project notes **before** the dry run and show them too. `--dry-run --since CODE` shows just what changed since a preview.
+5. Commit the vault only after its own yes: run the command the script printed (`git -C "{vault}" add -A && git -C "{vault}" commit -m "handoff({Name}): …"`). Never push.
 
 ## Phase 2D — Update one note (`update`)
 
@@ -136,7 +136,7 @@ python3 ~/.claude/tools/vault/lint.py --quiet   # diagnostics; --fix-roots propo
 - **Consult first**: on an environment or tool error, before debugging from scratch look in `{vault}/Recursos/Playbooks/`: only list the titles (`ls`), without opening the notes. Open a playbook only if its title matches both the tool and the symptom; if none matches, open none and debug normally.
 - **Propose without being asked**, as soon as you solve a problem that (1) took several attempts or had a non-obvious cause, (2) has a verified fix, and (3) can recur in another project. If an existing playbook covers it, propose updating that one instead of adding a near-duplicate.
 - **Title**: `Tool - concrete symptom` (required by `handoff.py`): name the tool first, then what the user sees failing, with the literal error text if there is one; not the cause and not a generic topic. Others must recognize it without opening the note. Check that no existing title already covers it.
-- **Outside a handoff** write it alone (State, Changelog and `source_commit` stay untouched). Dry run first, then approval, then the commit as a separate question:
+- **Outside a handoff** write it alone (State, Changelog and `source_commit` stay untouched). Dry run first, then approval (`--approved CODE`), and the commit only with its own yes:
   ```bash
   python3 ~/.claude/tools/vault/handoff.py "{Name}" --dry-run --playbook-only --playbook-title "…" \
     --playbook-tech "a b" --playbook-symptom "…" --playbook-cause "…" --playbook-fix "…"

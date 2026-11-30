@@ -43,7 +43,7 @@ Installed in `~/.claude/tools/vault/` (source: skill `vault-project`, folder `to
 4. Only then inspect code, docs, or repo paths referenced there
 
 ## Closing Rule
-When a relevant block of work ends (not every small task), proactively propose the handoff: run `handoff.py … --dry-run`, show the user exactly what will be written in each note, and run it for real only after their explicit approval. Then ask separately whether to commit the vault (`git -C <vault> add -A && git -C <vault> commit -m "handoff(<Name>): …"`); never push. Keep `--open-work` as the full list of current pending items. Use `--verified verified_passing` only if the result was actually verified.
+When a relevant block of work ends (not every small task), proactively propose the handoff: run `handoff.py … --dry-run`, show the user exactly what will be written in each note, and run it for real only after their explicit approval, with `--approved CODE` (printed by the dry run). If anything changes after the approval, the tool refuses and prints only the difference: show it and ask again. The vault commit needs its own yes (`git -C <vault> add -A && git -C <vault> commit -m "handoff(<Name>): …"`); never push. Keep `--open-work` as the full list of current pending items. Use `--verified verified_passing` only if the result was actually verified.
 
 ## Rules
 - Write short, explicit notes. Prefer updating existing notes over near-duplicates.

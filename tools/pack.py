@@ -129,7 +129,8 @@ def closing_rules(vault, name):
     return ["## Reglas de la sesión", "",
             "- Cierre: al terminar un bloque de trabajo relevante (no cada tarea), PROPÓN el handoff: "
             f"`handoff.py \"{name}\" --dry-run …`, muestra a la usuaria qué se escribirá y "
-            "ejecútalo sin --dry-run solo tras su visto bueno. El commit del vault se pregunta aparte.",
+            "ejecútalo con --approved CÓDIGO solo tras su visto bueno; si algo cambia después, muestra solo la "
+            "diferencia y vuelve a pedirlo. El commit del vault necesita su propio sí.",
             f"- Error de entorno o herramienta: lista solo los títulos "
             f"(`ls \"{os.path.join(vault, vault_schema.PLAYBOOKS_DIR)}\"`) y abre un playbook únicamente si su título "
             "coincide con la herramienta y el síntoma; si ninguno coincide, no abras ninguno.",

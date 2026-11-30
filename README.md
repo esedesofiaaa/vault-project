@@ -19,7 +19,7 @@ The core idea: instead of relying on conversation history, each project lives as
 | Tool | What it does |
 |------|--------------|
 | `pack.py` + `session_start.py` | Context Pack (Brief, Map, State) with `SYNCED` / `DESYNCED` / `UNKNOWN` against the repo's commits; the SessionStart hook injects it when Claude opens inside a registered `root:` |
-| `handoff.py` | One-command session close: State, Changelog, Decisions, Map, References, playbooks, Radar and links. `--dry-run` shows every change for approval first; the vault commit is a separate approval (`--commit` only when already approved) |
+| `handoff.py` | One-command session close: State, Changelog, Decisions, Map, References, playbooks, Radar and links. `--dry-run` shows every change for approval first; the vault commit is a separate approval (`--commit` only when already approved). Writing requires `--approved CODE` from the preview |
 | `radar.py` | `00 - Home/Radar.md`: open work across projects, repos with undocumented commits, projects without a valid root |
 | `red.py` + `vault_tech.py` | Generated wikilink blocks (project ↔ notes ↔ playbooks ↔ technologies) and `Recursos/Tecnologías/` notes with decisions grouped by technology |
 | `lint.py` | Diagnostics: frontmatter, roots, missing notes, broken links, secrets |
@@ -68,6 +68,7 @@ claude-skills/
 | 1.0.0   | 2026-04-22 | Initial release — vault-project skill           |
 | 1.1.0   | 2026-04-23 | Added Changelog note (7th file) to `new` phase  |
 | 1.1.1   | 2026-11-11 | `Proyectos/` folder; START HERE lists the 7 notes |
+| 1.2.6   | 2026-11-30 | `handoff.py` solo escribe con `--approved CÓDIGO` y se niega si el contenido cambió tras la vista previa (muestra la diferencia); `--dry-run --since CÓDIGO` |
 | 1.2.5   | 2026-11-30 | El título de un playbook debe ser `Herramienta - síntoma concreto`; `handoff.py` rechaza los demás |
 | 1.2.4   | 2026-11-30 | Consulta de playbooks por título: se listan los nombres y solo se abre el que coincide con herramienta y síntoma |
 | 1.2.3   | 2026-11-30 | Playbooks: criterio explícito, propuesta en el momento (`--playbook-only`) y veredicto en cada handoff (`--playbook-*` o `--no-playbook`); consulta previa de `Recursos/Playbooks`. Cierre y playbooks al inicio del pack para que el hook no los recorte |

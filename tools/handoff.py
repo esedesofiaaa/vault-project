@@ -21,8 +21,11 @@ commit en el Git del vault se aprueba aparte (sin push nunca). Si el proyecto no
 pasa --root, lo registra con las notas iniciales.
 
 FLUJO OBLIGATORIO: ejecutar primero con --dry-run, mostrar a la usuaria qué se
-escribirá en cada nota y ejecutar sin --dry-run solo tras su visto bueno.
-Después, preguntar aparte si se hace el commit (comando que imprime el script).
+escribirá en cada nota y, solo tras su visto bueno, repetir el comando sin
+--dry-run y con --approved CÓDIGO (lo imprime la vista previa). Si el resultado ya
+no coincide con esa vista previa (cambió el handoff, se editó a mano una nota del
+proyecto o avanzó el repo), no se escribe nada: se imprime solo la diferencia y un
+código nuevo, que exige otro visto bueno. El commit necesita su propio sí.
 
 Uso:
     python3 handoff.py <proyecto> [--dry-run] --focus "…" --status "…" \\
@@ -32,6 +35,8 @@ Uso:
 import argparse
 import difflib
 import fcntl
+import hashlib
+import json
 import os
 import re
 import subprocess
@@ -231,7 +236,7 @@ def check_playbook_args(args):
     if args.playbook_only:
         if not args.playbook_title:
             raise SystemExit("Error: --playbook-only necesita --playbook-title.")
-        allowed = {"project", "vault", "dry_run", "commit", "no_commit", "quiet", "playbook_only", "playbook_title",
+        allowed = {"project", "vault", "dry_run", "commit", "no_commit", "quiet", "playbook_only", "playbook_title", "approved", "since",
                    "playbook_tech", "playbook_symptom", "playbook_cause", "playbook_fix"}
         extra = [k for k, v in vars(args).items() if v and k not in allowed]
         if extra:
@@ -447,6 +452,94 @@ def plan(args, vault):
     return changes, originals, warnings, registering
 
 
+# ------------------------------------------------------------ vista previa aprobada
+
+PREVIEWS_KEPT = 10
+
+
+def preview_dir(vault, name):
+    """Carpeta local (fuera del vault) con las vistas previas pendientes de aprobar."""
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    key = hashlib.sha256(f"{vault}\0{name}".encode()).hexdigest()[:16]
+    return os.path.join(base, "vault-project", key)
+
+
+def preview_content(args, vault, changes):
+    """{ruta: texto} tal como quedarían las notas, sin bloques generados. Incluye las
+    notas del proyecto que no cambian, para detectar ediciones a mano posteriores."""
+    paths = set(changes)
+    if not args.playbook_only:
+        paths.add(vault_schema.landing_path(vault, args.project))
+        paths.update(vault_schema.note_path(vault, args.project, n) for n in vault_schema.CANONICAL_NOTES)
+    out = {}
+    for path in sorted(paths):
+        text = changes[path] if path in changes else vault_schema.read(path)
+        if text is not None:
+            lines = vault_schema.strip_generated(text).strip().split("\n")
+            out[os.path.relpath(path, vault)] = "\n".join(l.rstrip() for l in lines) + "\n"
+    return out
+
+
+def save_preview(vault, name, content):
+    code = hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8]
+    folder = preview_dir(vault, name)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    path = os.path.join(folder, f"{code}.json")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(content, f, ensure_ascii=False)
+    files = sorted((os.path.join(folder, x) for x in os.listdir(folder)), key=os.path.getmtime)
+    for old in files[:-PREVIEWS_KEPT]:
+        os.remove(old)
+    return code
+
+
+def load_preview(vault, name, code):
+    if not re.fullmatch(r"[0-9a-f]{8}", code or ""):
+        return None
+    text = vault_schema.read(os.path.join(preview_dir(vault, name), f"{code}.json"))
+    try:
+        return json.loads(text) if text else None
+    except ValueError:
+        return None
+
+
+def clear_previews(vault, name):
+    folder = preview_dir(vault, name)
+    for x in os.listdir(folder) if os.path.isdir(folder) else []:
+        os.remove(os.path.join(folder, x))
+
+
+def preview_delta(old, new):
+    out = []
+    for rel in sorted(set(old) | set(new)):
+        a, b = old.get(rel, ""), new.get(rel, "")
+        if a != b:
+            out.append("\n".join(difflib.unified_diff(a.splitlines(), b.splitlines(), f"aprobado/{rel}",
+                                                     f"ahora/{rel}", lineterm="", n=0)))
+    return "\n\n".join(out)
+
+
+def check_approved(args, vault, changes):
+    """Sale con error si lo que se escribiría no es lo que mostró la vista previa."""
+    if not args.approved:
+        raise SystemExit("Error: falta --approved CÓDIGO. Ejecuta --dry-run, muestra a la usuaria qué se escribirá y, "
+                         "tras su visto bueno, usa el código que imprime. Nada escrito.")
+    content = preview_content(args, vault, changes)
+    old = load_preview(vault, args.project, args.approved)
+    if old is None:
+        raise SystemExit(f"Error: no hay una vista previa con el código {args.approved} para «{args.project}» "
+                         "(caducó, ya se escribió o es de otro proyecto). Repite --dry-run. Nada escrito.")
+    if old == content:
+        return
+    code = save_preview(vault, args.project, content)
+    print(f"NO SE ESCRIBIÓ: el contenido cambió después de la vista previa {args.approved}. "
+          "Muestra a la usuaria SOLO esta diferencia y pide de nuevo su visto bueno:\n")
+    print(preview_delta(old, content))
+    print(f"\nCódigo de vista previa: {code} (úsalo en --approved solo si aprueba la diferencia)")
+    raise SystemExit(3)
+
+
 # ------------------------------------------------------------ salida
 
 def show_diff(vault, changes, originals):
@@ -491,6 +584,9 @@ def main():
     p.add_argument("project")
     p.add_argument("--vault", default=vault_schema.DEFAULT_VAULT)
     p.add_argument("--dry-run", action="store_true", help="Muestra los cambios sin escribir nada")
+    p.add_argument("--approved", metavar="CÓDIGO",
+                   help="Código de la vista previa que la usuaria aprobó; obligatorio para escribir")
+    p.add_argument("--since", metavar="CÓDIGO", help="Con --dry-run: muestra solo la diferencia con esa vista previa")
     p.add_argument("--commit", action="store_true",
                    help="Hace commit en el Git del vault al terminar (solo si la usuaria ya lo aprobó)")
     p.add_argument("--no-commit", action="store_true", help=argparse.SUPPRESS)  # compatibilidad: ya es el defecto
@@ -549,18 +645,31 @@ def main():
                   + (" · REGISTRO DE PROYECTO NUEVO" if registering else ""))
             for w in warnings:
                 print(f"! {w}")
-            print(show_diff(vault, changes, originals))
+            content = preview_content(args, vault, changes)
+            since = load_preview(vault, args.project, args.since) if args.since else None
+            if args.since and since is None:
+                raise SystemExit(f"Error: no hay una vista previa con el código {args.since}.")
+            if since is None:
+                print(show_diff(vault, changes, originals))
+            else:
+                print(f"Diferencia con la vista previa {args.since}:\n")
+                print((preview_delta(since, content) or "(ninguna)") + "\n")
             verdict = playbook_verdict(args, registering)
             if verdict:
                 print(verdict)
             print("Además se regenerarán los bloques de vault-red y 00 - Home/Radar.md"
                   + (", y se hará commit en el Git del vault" if args.commit
-                     else ". No se hará commit (se pregunta aparte)") + ".")
+                     else ". No se hará commit (necesita su propio sí)") + ".")
             print("Nada escrito (--dry-run).")
+            print(f"Código de vista previa: {save_preview(vault, args.project, content)} "
+                  "(para escribir, tras el visto bueno: el mismo comando con --approved CÓDIGO en vez de --dry-run; "
+                  "si cambia algo después, hay que volver a pedirlo)")
             return
+        check_approved(args, vault, changes)
         for path, text in changes.items():
             if originals.get(path) != text:
                 vault_schema.atomic_write(path, text)
+        clear_previews(vault, args.project)
         problems = [x for x in (run_tool("red.py", vault), run_tool("radar.py", vault)) if x]
         if args.commit:
             result = commit(vault, args.project, summary, label)
