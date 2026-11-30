@@ -124,13 +124,15 @@ def desync_reminder(name, detail):
             "con --dry-run, o dejarlo para más tarde). No lo resuelvas ni escribas en el vault por tu cuenta.")
 
 
-def closing_rules(name):
+def closing_rules(vault, name):
     """Reglas de cierre y de playbooks; van al inicio del pack."""
     return ["## Reglas de la sesión", "",
             "- Cierre: al terminar un bloque de trabajo relevante (no cada tarea), PROPÓN el handoff: "
             f"`handoff.py \"{name}\" --dry-run …`, muestra a la usuaria qué se escribirá y "
             "ejecútalo sin --dry-run solo tras su visto bueno. El commit del vault se pregunta aparte.",
-            f"- Error de entorno o herramienta: busca primero en `{vault_schema.PLAYBOOKS_DIR}/` del vault.",
+            f"- Error de entorno o herramienta: lista solo los títulos "
+            f"(`ls \"{os.path.join(vault, vault_schema.PLAYBOOKS_DIR)}\"`) y abre un playbook únicamente si su título "
+            "coincide con la herramienta y el síntoma; si ninguno coincide, no abras ninguno.",
             "- Playbook: si resuelves un problema que costó varios intentos o tuvo una causa no evidente, "
             "con solución comprobada y repetible en otro proyecto, PROPÓNLO en ese momento sin esperar a "
             "que lo pidan (`--playbook-only` lo escribe solo a él). En todo handoff declara el resultado: "
@@ -164,7 +166,7 @@ def build_pack(vault, name, full=False, note_limit=MAX_NOTE_CHARS, extras=True):
     if last:
         out.append(f"- Última sesión: {last}")
     out.append("")
-    out += closing_rules(name)
+    out += closing_rules(vault, name)
     top = len(out)        # aquí se insertan después los playbooks sugeridos
 
     notes = ["Brief", "Map", "State"] + (["Decisions", "References", "Changelog"] if full else [])

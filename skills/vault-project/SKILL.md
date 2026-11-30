@@ -31,7 +31,7 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 ## Phase 0 — Preflight (always)
 
 1. Resolve the vault: `echo "${OBSIDIAN_VAULT:-$HOME/Documents/Vault}"`.
-2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.3`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
+2. Check the tools: `cat ~/.claude/tools/vault/VERSION`. If missing or different from this plugin's version (`1.2.4`), run `bash "<base directory of this skill>/../../tools/install.sh"` and say so.
 3. If the vault still has the 1.1 layout (`Proyectos/X/X.md` or `X Brief.md` files), offer Phase 2F (migration) before anything else.
 
 ## Phase 1 — Detect intent
@@ -133,8 +133,9 @@ python3 ~/.claude/tools/vault/lint.py --quiet   # diagnostics; --fix-roots propo
 
 ## Phase 2H — Playbooks
 
-- **Consult first**: on an environment or tool error, search `{vault}/Recursos/Playbooks/` before debugging from scratch.
+- **Consult first**: on an environment or tool error, before debugging from scratch look in `{vault}/Recursos/Playbooks/`: only list the titles (`ls`), without opening the notes. Open a playbook only if its title matches both the tool and the symptom; if none matches, open none and debug normally.
 - **Propose without being asked**, as soon as you solve a problem that (1) took several attempts or had a non-obvious cause, (2) has a verified fix, and (3) can recur in another project. If an existing playbook covers it, propose updating that one instead of adding a near-duplicate.
+- **Title**: `Tool - concrete symptom`, so it can be matched without opening the note.
 - **Outside a handoff** write it alone (State, Changelog and `source_commit` stay untouched). Dry run first, then approval, then the commit as a separate question:
   ```bash
   python3 ~/.claude/tools/vault/handoff.py "{Name}" --dry-run --playbook-only --playbook-title "…" \

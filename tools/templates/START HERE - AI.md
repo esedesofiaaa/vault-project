@@ -31,8 +31,9 @@ Installed in `~/.claude/tools/vault/` (source: skill `vault-project`, folder `to
 - `lint.py --quiet` — diagnostics; `lint.py --fix-roots` proposes `root:` values.
 
 ## Playbooks
-- On an environment or tool error, search `Recursos/Playbooks/` first.
+- On an environment or tool error, look in `Recursos/Playbooks/` first: only list the titles (`ls`), without opening the notes. Open a playbook only if its title matches both the tool and the symptom; if none matches, open none and debug normally.
 - Propose a playbook as soon as you solve a problem that (1) took several attempts or had a non-obvious cause, (2) has a verified fix, and (3) can recur in another project. Do not wait to be asked. Write it only after approval: in the handoff (`--playbook-*`) or alone (`--playbook-only`, which leaves State and `source_commit` untouched).
+- Title each playbook `Tool - concrete symptom`, so it can be matched without opening the note.
 - Every handoff states the outcome: the proposed playbook or `--no-playbook "reason"`.
 
 ## Project Entry Order
