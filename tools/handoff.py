@@ -222,6 +222,9 @@ def check_playbook_args(args):
         raise SystemExit("Error: --no-playbook necesita un motivo.")
     if args.no_playbook and args.playbook_title:
         raise SystemExit("Error: usa --playbook-* o --no-playbook, no ambos.")
+    if args.playbook_title and not re.match(r"^\S.* - \S.{9,}$", args.playbook_title.strip()):
+        raise SystemExit("Error: el título del playbook debe ser «Herramienta - síntoma concreto» (con el texto literal "
+                         "del error si lo hay): se busca por título, sin abrir la nota.")
     details = [n for n in ("playbook_tech", "playbook_symptom", "playbook_cause", "playbook_fix") if getattr(args, n)]
     if details and not args.playbook_title:
         raise SystemExit("Error: falta --playbook-title.")
@@ -520,7 +523,7 @@ def main():
     o.add_argument("--changed", action="append")
     o.add_argument("--fixed", action="append")
     b = p.add_argument_group("playbook")
-    b.add_argument("--playbook-title")
+    b.add_argument("--playbook-title", help="«Herramienta - síntoma concreto», con el texto literal del error si lo hay")
     b.add_argument("--playbook-tech")
     b.add_argument("--playbook-symptom")
     b.add_argument("--playbook-cause")

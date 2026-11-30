@@ -68,6 +68,7 @@ claude-skills/
 | 1.0.0   | 2026-04-22 | Initial release — vault-project skill           |
 | 1.1.0   | 2026-04-23 | Added Changelog note (7th file) to `new` phase  |
 | 1.1.1   | 2026-11-11 | `Proyectos/` folder; START HERE lists the 7 notes |
+| 1.2.5   | 2026-11-30 | El título de un playbook debe ser `Herramienta - síntoma concreto`; `handoff.py` rechaza los demás |
 | 1.2.4   | 2026-11-30 | Consulta de playbooks por título: se listan los nombres y solo se abre el que coincide con herramienta y síntoma |
 | 1.2.3   | 2026-11-30 | Playbooks: criterio explícito, propuesta en el momento (`--playbook-only`) y veredicto en cada handoff (`--playbook-*` o `--no-playbook`); consulta previa de `Recursos/Playbooks`. Cierre y playbooks al inicio del pack para que el hook no los recorte |
 | 1.2.2   | 2026-11-22 | Varios repos por proyecto: `repos:` en la landing y `repo_commits:` en el State; pack, hook, handoff (`--repo`), Radar y linter los vigilan. Radar omite proyectos culminados en "Sin documentar" |

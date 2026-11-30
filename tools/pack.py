@@ -135,7 +135,8 @@ def closing_rules(vault, name):
             "coincide con la herramienta y el síntoma; si ninguno coincide, no abras ninguno.",
             "- Playbook: si resuelves un problema que costó varios intentos o tuvo una causa no evidente, "
             "con solución comprobada y repetible en otro proyecto, PROPÓNLO en ese momento sin esperar a "
-            "que lo pidan (`--playbook-only` lo escribe solo a él). En todo handoff declara el resultado: "
+            "que lo pidan (`--playbook-only` lo escribe solo a él). Título: "
+            "`Herramienta - síntoma concreto`, con el texto literal del error si lo hay. En todo handoff declara el resultado: "
             "`--playbook-*` o `--no-playbook \"motivo\"`.", ""]
 
 
