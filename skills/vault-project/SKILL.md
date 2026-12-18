@@ -64,6 +64,11 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
    {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command",
      "command": "python3 \"$HOME/.claude/tools/vault/session_start.py\"", "timeout": 10}]}
    ```
+   Offer the Stop hook the same way (handoff reminder after a large block of work, see Phase 2C):
+   ```json
+   {"hooks": [{"type": "command",
+     "command": "python3 \"$HOME/.claude/tools/vault/stop_reminder.py\"", "timeout": 10}]}
+   ```
 
 ## Phase 2B — New project (`new`)
 
@@ -82,6 +87,8 @@ Markdown notes as long-term memory for AI agents, kept consistent by scripts ins
 ## Phase 2C — Handoff (`handoff`)
 
 Session close. **Propose it proactively** when a relevant block of work ends (not after every small task). **Never write without the user's explicit approval, and never commit without its own explicit yes.** Both may be asked in one message as long as the user can answer each one separately.
+
+**Handoff reminder (Stop hook).** When the `stop_reminder.py` hook blocks the end of a turn with a `[vault-project] Recordatorio de handoff`, only ask the user, in one line, whether it is time for the handoff; run nothing yet. On a yes, follow the steps below. On a no, carry on; the hook asks again only after another block of work.
 
 1. Gather from the session: focus, status, blocker, verification (`verified_passing` only if actually verified), the **full** list of current pending items, the handoff note, durable decisions with their why (and `tech`), structural paths, references, scope changes, Changelog items (Added / Changed / Fixed), and the playbook verdict (Phase 2H): either the playbook flags or `--no-playbook "reason"`. The dry run warns if neither is given; never leave it unevaluated.
 2. Run the dry run:

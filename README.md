@@ -19,6 +19,7 @@ The core idea: instead of relying on conversation history, each project lives as
 | Tool | What it does |
 |------|--------------|
 | `pack.py` + `session_start.py` | Context Pack (Brief, Map, State) with `SYNCED` / `DESYNCED` / `UNKNOWN` against the repo's commits; the SessionStart hook injects it when Claude opens inside a registered `root:` |
+| `stop_reminder.py` | Stop hook: when a turn ends in a registered project after a large block of work with no handoff (3 commits, 15 file edits or 60 actions by default), Claude asks the user whether it is time for the handoff. It never writes anything itself |
 | `handoff.py` | One-command session close: State, Changelog, Decisions, Map, References, playbooks, Radar and links. `--dry-run` shows every change for approval first; the vault commit is a separate approval (`--commit` only when already approved). Writing requires `--approved CODE` from the preview |
 | `radar.py` | `00 - Home/Radar.md`: open work across projects, repos with undocumented commits, projects without a valid root |
 | `red.py` + `vault_tech.py` | Generated wikilink blocks (project ↔ notes ↔ playbooks ↔ technologies) and `Recursos/Tecnologías/` notes with decisions grouped by technology |
